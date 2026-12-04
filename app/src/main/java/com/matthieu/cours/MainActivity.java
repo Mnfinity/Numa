@@ -146,7 +146,7 @@ public class MainActivity extends Activity {
                 if (p.isCaptureEnabled()) {
                     try {
                         File dir = new File(getCacheDir(), "camera"); dir.mkdirs();
-                        File[] old = dir.listFiles(); if (old != null) for (File f : old) f.delete();
+                        File[] old = dir.listFiles(); long lim = System.currentTimeMillis() - 86400000L; if (old != null) for (File f : old) if (f.lastModified() < lim) f.delete();
                         String n = "photo_" + System.currentTimeMillis() + ".jpg";
                         new File(dir, n).createNewFile();
                         camUri = Uri.parse("content://com.matthieu.cours.files/cam/" + n);

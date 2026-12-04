@@ -66,7 +66,7 @@ const EN = {
   'Pas de connexion': 'No connection', 'Impossible de vérifier (§)': 'Could not check (§)', 'Numa est à jour (version §)': 'Numa is up to date (version §)',
   'Nouveautés': 'What\'s new', 'Chargement…': 'Loading…', 'Aucune version publiée.': 'No version published yet.', 'installée': 'installed', 'nouvelle': 'new',
   'Pas de notes.': 'No notes.', 'Impossible de charger (§).': 'Could not load (§).', 'Pas de connexion.': 'No connection.',
-  'Numa § est disponible': 'Numa § is available', 'Tu as la version §. Tes notes ne bougent pas pendant la mise à jour.': 'You have version §. Your notes stay untouched during the update.',
+  'Numa § est disponible': 'Numa § is available', 'Photo illisible': 'Unreadable photo', 'Page § : photo illisible': 'Page §: unreadable photo', 'Reprends-la en photo.': 'Take it again.', '(§). Reprends-la en photo.': '(§). Take it again.', 'Tu as la version §. Tes notes ne bougent pas pendant la mise à jour.': 'You have version §. Your notes stay untouched during the update.',
   'Plus tard': 'Later', 'Mettre à jour': 'Update', 'Téléchargement…': 'Downloading…', 'Téléchargement… § %': 'Downloading… § %',
   'Échec du téléchargement : §': 'Download failed: §', 'Réessayer': 'Retry', 'Téléchargé ✓ Android va te demander de confirmer l\'installation.': 'Downloaded ✓ Android will ask you to confirm the installation.',
   'La première fois, autorise Numa à installer des applis, puis reviens.': 'The first time, allow Numa to install apps, then come back.', 'Installer': 'Install',

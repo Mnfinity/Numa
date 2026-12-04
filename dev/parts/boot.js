@@ -38,4 +38,5 @@ window.addEventListener('resize', () => { if (narrow() && S.side && $('#ws') && 
   buildIndex().then(() => { if (S.query) renderRows(); });
   setTimeout(autoBackupCheck, 6000);
   setTimeout(() => checkUpdate(false), 4000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => checkUpdate(false), 1500); });
 })();

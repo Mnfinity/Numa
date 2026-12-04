@@ -1679,7 +1679,7 @@ let UPD_BUSY = false;
 async function checkUpdate(manual) {
   const cur = appVer();
   if (!cur || !window.Android?.downloadUpdate) { if (manual) toast('Mises à jour disponibles seulement dans l\'appli Android'); return; }
-  if (!manual && Date.now() - LS.get('updCheck', 0) < 6 * 3600e3) return;
+  if (!manual && Date.now() - LS.get('updCheck', 0) < 5 * 60e3) return;
   if (UPD_BUSY) return;
   if (manual) toast('Recherche de mise à jour…');
   const r = await httpReq('GET', UPD_API, {'Accept': 'application/vnd.github+json', 'User-Agent': 'Numa'}, '', 20000);
@@ -1689,6 +1689,7 @@ async function checkUpdate(manual) {
   const tag = j.tag_name, apk = (j.assets || []).find(a => /\.apk$/i.test(a.name));
   if (!tag || !apk || !newer(tag, cur)) { if (manual) toast(`Numa est à jour (version ${cur})`); return; }
   if (!manual && LS.get('updSkip', '') === tag) return;
+  if (!manual && Modal.stack.length) { LS.set('updCheck', 0); setTimeout(() => checkUpdate(false), 20000); return; }
   updateDialog(tag.replace(/^v/i, ''), cur, j.body || '', apk.browser_download_url, tag);
 }
 function mdLite(t) {
@@ -1698,12 +1699,15 @@ function mdLite(t) {
 }
 async function changelogDialog() {
   const cur = appVer();
-  const el = h(`<div class="dlg clog"><h3>${ic('history')} Nouveautés</h3><div class="clog-list"><div class="clog-load">Chargement…</div></div><div class="row2"><button class="btn pri" data-a="o">OK</button></div></div>`);
+  const el = h(`<div class="dlg clog"><h3>${ic('history')} Nouveautés</h3><div class="clog-list"><div class="clog-load">Chargement…</div></div><div class="row2"><button class="btn ghost" data-a="up" hidden>${ic('download')} Mettre à jour</button><button class="btn pri" data-a="o">OK</button></div></div>`);
   el.querySelector('[data-a=o]').onclick = () => Modal.close();
+  el.querySelector('[data-a=up]').onclick = () => { Modal.close(); LS.set('updSkip', ''); LS.set('updCheck', 0); setTimeout(() => checkUpdate(true), 200); };
   Modal.open(el);
   const list = el.querySelector('.clog-list');
   const show = rels => {
     if (!rels.length) { list.innerHTML = '<div class="clog-load">Aucune version publiée.</div>'; return; }
+    const top = rels[0], nv = cur && newer(top.tag, cur);
+    const ub = el.querySelector('[data-a=up]'); if (ub) ub.hidden = !nv;
     list.innerHTML = rels.map(r => {
       const v = r.tag.replace(/^v/i, ''), inst = cur && !newer(v, cur) && !newer(cur, v);
       return `<div class="clog-item"><div class="clog-h"><b>${esc(r.name || 'Numa ' + v)}</b>${inst ? '<span class="clog-tag">installée</span>' : cur && newer(v, cur) ? '<span class="clog-tag new">nouvelle</span>' : ''}<small>${r.date ? fmtDate(Date.parse(r.date)) : ''}</small></div><div class="clog-body">${r.body ? mdLite(r.body) : '<i>Pas de notes.</i>'}</div></div>`;
@@ -1716,7 +1720,7 @@ async function changelogDialog() {
   } else if (!cached) list.innerHTML = `<div class="clog-load">${r.status === 0 ? 'Pas de connexion' : 'Impossible de charger (' + r.status + ')'}.</div>`;
 }
 function updateDialog(ver, cur, notes, url, tag) {
-  const el = h(`<div class="dlg upd"><h3>${ic('download')} Numa ${esc(ver)} est disponible</h3>
+  const el = h(`<div class="dlg upd"><h3>${ic('download')} Numa V${esc(ver)} est disponible</h3>
     <p class="upd-sub">Tu as la version ${esc(cur)}. Tes notes ne bougent pas pendant la mise à jour.</p>
     ${notes.trim() ? `<div class="upd-notes">${esc(notes.trim().slice(0, 1200)).replace(/\n/g, '<br>')}</div>` : ''}
     <div class="upd-bar" hidden><div></div></div><p class="upd-st" hidden></p>
@@ -1846,7 +1850,8 @@ async function scanSheets(parent, target) {
     files.push(...got);
   } else {
     while (true) {
-      const f = await pickPhoto(); if (f) files.push(f); else break;
+      const f = await pickPhoto(); if (!f) break;
+      try { files.push(new File([await f.arrayBuffer()], f.name || 'photo.jpg', {type: f.type || 'image/jpeg'})); } catch { toast('Photo illisible'); }
       const more = await new Promise(res => {
         const el = h(`<div class="dlg"><h3>${files.length} page${files.length > 1 ? 's' : ''} prise${files.length > 1 ? 's' : ''} ✓</h3><p style="margin:0 6px 4px">Chaque photo deviendra une page de la note.</p><div class="row2"><button class="btn ghost" data-a="m">${ic('camera')} Page suivante</button><button class="btn pri" data-a="o">Convertir</button></div></div>`);
         let done = false; Modal.open(el, {onClose: () => { if (!done) res(false); }});
@@ -1877,7 +1882,7 @@ async function scanSheets(parent, target) {
       if (!named) { const t = root.querySelector('h1,h2')?.textContent.trim(); if (t) { it.name = t.slice(0, 80); named = true; } }
     } catch (e) {
       console.error(e); toast(`Page ${i + 1} : ${e.message}`, 5000);
-      if (srcId) frag = `<div class="callout c-red"><b>Conversion impossible</b> (${esc(e.message)}). La photo est ajoutée telle quelle.</div><figure class="img" contenteditable="false" data-blob="${srcId}"><img></figure>`;
+      frag = srcId ? `<div class="callout c-red"><b>Conversion impossible</b> (${esc(e.message)}). La photo est ajoutée telle quelle.</div><figure class="img" contenteditable="false" data-blob="${srcId}"><img></figure>` : `<div class="callout c-red"><b>Page ${i + 1} : photo illisible</b> (${esc(e.message)}). Reprends-la en photo.</div>`;
       if (e.fatal) { clearInterval(iv); if (frag) await appendPage(it, frag, srcId, blobs); break; }
     }
     clearInterval(iv);
