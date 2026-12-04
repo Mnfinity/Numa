@@ -1,0 +1,20 @@
+# Build
+build/
+.gradle/
+captures/
+*.apk
+*.aab
+
+# Local machine / IDE
+local.properties
+.idea/
+*.iml
+.vscode/
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+
+# Secrets — never commit
+*.keystore
+*.jks
