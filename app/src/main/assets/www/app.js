@@ -119,6 +119,7 @@ function renderLib() {
       <header class="lhead">
         <div class="lbrand">${ic('book-open')}<span>Numa</span></div>
         <label class="search">${ic('search')}<input placeholder="Rechercher…" enterkeyhint="search"></label>
+        <button class="ibtn" data-a="log" title="Nouveautés">${ic('history')}</button>
         <button class="ibtn" data-a="more" title="Paramètres">${ic('settings')}</button>
         <button class="nbtn" data-a="new">${ic('plus')}<span>Nouveau</span></button>
       </header>
@@ -132,6 +133,7 @@ function renderLib() {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (a === 'new') return newMenu(S.cwd);
       if (a === 'more') return settingsMenu();
+      if (a === 'log') return changelogDialog();
       const nav = e.target.closest('[data-nav]'); if (nav) return goFolder(nav.dataset.nav);
       const row = e.target.closest('.row'); if (!row) return;
       const it = S.items.get(row.dataset.id);
@@ -1769,6 +1771,30 @@ async function checkUpdate(manual) {
   if (!manual && LS.get('updSkip', '') === tag) return;
   updateDialog(tag.replace(/^v/i, ''), cur, j.body || '', apk.browser_download_url, tag);
 }
+function mdLite(t) {
+  return esc(t.trim()).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>')
+    .split(/\r?\n/).map(l => /^\s*[-*] /.test(l) ? '<li>' + l.replace(/^\s*[-*] /, '') + '</li>' : l).join('\n')
+    .replace(/(<li>.*<\/li>\n?)+/g, m => '<ul>' + m.replace(/\n/g, '') + '</ul>').replace(/\n/g, '<br>');
+}
+async function changelogDialog() {
+  const cur = appVer();
+  const el = h(`<div class="dlg clog"><h3>${ic('history')} Nouveautés</h3><div class="clog-list"><div class="clog-load">Chargement…</div></div><div class="row2"><button class="btn pri" data-a="o">OK</button></div></div>`);
+  el.querySelector('[data-a=o]').onclick = () => Modal.close();
+  Modal.open(el);
+  const list = el.querySelector('.clog-list');
+  const show = rels => {
+    if (!rels.length) { list.innerHTML = '<div class="clog-load">Aucune version publiée.</div>'; return; }
+    list.innerHTML = rels.map(r => {
+      const v = r.tag.replace(/^v/i, ''), inst = cur && !newer(v, cur) && !newer(cur, v);
+      return `<div class="clog-item"><div class="clog-h"><b>${esc(r.name || 'Numa ' + v)}</b>${inst ? '<span class="clog-tag">installée</span>' : cur && newer(v, cur) ? '<span class="clog-tag new">nouvelle</span>' : ''}<small>${r.date ? fmtDate(Date.parse(r.date)) : ''}</small></div><div class="clog-body">${r.body ? mdLite(r.body) : '<i>Pas de notes.</i>'}</div></div>`;
+    }).join('');
+  };
+  const cached = LS.get('changelog', null); if (cached) show(cached);
+  const r = await httpReq('GET', 'https://api.github.com/repos/Mnfinity/Numa/releases?per_page=30', {'Accept': 'application/vnd.github+json', 'User-Agent': 'Numa'}, '', 20000);
+  if (r.status === 200) {
+    try { const rels = JSON.parse(r.text).filter(x => !x.draft).map(x => ({tag: x.tag_name, name: x.name, date: x.published_at, body: x.body || ''})); LS.set('changelog', rels); show(rels); } catch {}
+  } else if (!cached) list.innerHTML = `<div class="clog-load">${r.status === 0 ? 'Pas de connexion' : 'Impossible de charger (' + r.status + ')'}.</div>`;
+}
 function updateDialog(ver, cur, notes, url, tag) {
   const el = h(`<div class="dlg upd"><h3>${ic('download')} Numa ${esc(ver)} est disponible</h3>
     <p class="upd-sub">Tu as la version ${esc(cur)}. Tes notes ne bougent pas pendant la mise à jour.</p>
@@ -2051,7 +2077,7 @@ function pagesDialog() {
   if (pages.length < 2) return toast('Il faut au moins 2 pages pour les organiser');
   const el = h(`<div class="dlg pagesdlg"><h3>Organiser les pages</h3><div class="plist"></div><div class="row2"><button class="btn ghost" data-a="c">Annuler</button><button class="btn pri" data-a="o">OK</button></div></div>`);
   const list = el.querySelector('.plist');
-  const label = p => { const t = (p.sheet ? p.sheet.querySelector('h1,h2,h3') || p.sheet : p.nodes.find(n => n.textContent.trim()) || p.nodes[0])?.textContent.trim().replace(/\s+/g, ' ') || 'Page vide'; return t.slice(0, 70); };
+  const label = p => { const src = p.sheet ? [...p.sheet.querySelectorAll('.sb')].find(b => b.textContent.trim()) || p.sheet.querySelector('h1,h2,h3') : p.nodes.find(n => n.textContent.trim()) || p.nodes[0]; const t = src?.textContent.trim().replace(/\s+/g, ' ') || 'Page vide'; return t.slice(0, 70); };
   const render = () => {
     list.innerHTML = '';
     pages.forEach((p, i) => {

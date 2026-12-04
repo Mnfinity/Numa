@@ -405,6 +405,14 @@ input[type=range]{width:100%;accent-color:#e8e8e8;height:30px}
 .upd-bar{margin:6px 6px 4px;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
 .upd-bar>div{height:100%;width:0;background:var(--blue);transition:width .2s}
 .upd-st{margin:6px 6px 0;font-size:13.5px;color:var(--tx)}
+.pthumb{overflow:hidden}.pthumb .sheet{position:relative;width:100%;aspect-ratio:210/297;background:#fff;color:#222;container-type:inline-size;overflow:hidden}.pthumb .sheet .sheetsrc,.pthumb .sheet .fdel{display:none}
+.dlg.clog{width:min(560px,calc(100vw - 24px))!important}.dlg.clog h3{display:flex;align-items:center;gap:8px}
+.clog-list{max-height:62vh;overflow:auto;margin:0 2px}
+.clog-load{padding:18px 6px;color:var(--mu)}
+.clog-item{padding:12px 6px;border-bottom:1px solid var(--line)}.clog-item:last-child{border:0}
+.clog-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.clog-h small{margin-left:auto;color:var(--mu2);font-size:12px}
+.clog-tag{font-size:11px;font-weight:650;padding:2px 7px;border-radius:3px;background:rgba(255,255,255,.1);color:var(--mu)}.clog-tag.new{background:rgba(35,131,226,.25);color:#8ec5ff}
+.clog-body{font-size:14px;line-height:1.55;color:var(--tx);-webkit-user-select:text;user-select:text}.clog-body ul{margin:4px 0;padding-left:20px}.clog-body code{background:rgba(255,255,255,.08);padding:1px 4px;border-radius:3px;font-size:.9em}
 /* ---------- Éditeur ---------- */
 .ed{position:absolute;inset:0;background:#131416}
 .ed.pdfdark{background:var(--bg)}
