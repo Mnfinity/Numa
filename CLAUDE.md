@@ -1,57 +1,81 @@
-# Notes pour Claude — Numa
+# Notes for Claude — Numa
 
-À lire avant de toucher au projet. L'utilisateur (Matthieu, GitHub `Mnfinity`) parle français, de façon familière : réponds pareil, court et direct.
+Read this before touching the project. The user (Matthieu, GitHub `Mnfinity`) speaks casual French: reply in French, short and direct.
 
-## Dépôt GitHub
+## GitHub repository
 
-- Repo : `Mnfinity/Numa` — https://github.com/Mnfinity/Numa.git
-- Branche : `main`
-- Si le dossier n'est pas encore un repo git :
+- Repo: `Mnfinity/Numa` — https://github.com/Mnfinity/Numa.git
+- Branch: `main`
+- If the folder is not a git repo yet:
   ```
   git init
   git add .
-  git status            # vérifier la liste (voir « Ne jamais envoyer »)
+  git status            # check the list (see "Never commit")
   git commit -m "Numa 1.0"
   git branch -M main
   git remote add origin https://github.com/Mnfinity/Numa.git
   git push -u origin main
   ```
-- Ensuite : `git add .` → `git status` → `git commit -m "1.1 : ce qui a changé"` → `git push`
-- Ne jamais pousser ni créer de Release sans l'accord de l'utilisateur.
+- After that: `git add .` → `git status` → `git commit -m "1.1: what changed"` → `git push`
+- Never push or create a Release without the user's approval.
+- Local folder on the user's PC: `D:\vibecode\Cours` (may be renamed `Numa`).
 
-## Ne jamais envoyer
+## Never commit
 
-- `app/cours.keystore` (clé de signature), `*.apk`, `build/`, `.gradle/`, `local.properties`.
-- Aucune clé API (Gemini commence par `AIza` ou `AQ.`). Les clés sont saisies dans l'appli et restent sur la tablette. Avant chaque commit : `git grep -nE "AIza|AQ\.Ab" -- ':!CLAUDE.md'` doit ne rien trouver.
+- `app/cours.keystore` (signing key), `*.apk`, `build/`, `.gradle/`, `local.properties`.
+- No API keys (Gemini keys start with `AIza` or `AQ.`). Keys are entered in the app and stay on the tablet. Before every commit, `git grep -nE "AIza|AQ\.Ab" -- ':!CLAUDE.md'` must find nothing.
 
-## Modifier l'appli
+## Editing the app
 
-- Le code est dans `dev/parts/` (`a.js main.js ink.js boot.js`, `base.css ink.css end.css`).
-- `app/src/main/assets/www/app.js` et `style.css` sont générés : ne pas les éditer à la main. Regénérer :
+- Source lives in `dev/parts/` (`a.js main.js ink.js boot.js`, `base.css ink.css end.css`).
+- `app/src/main/assets/www/app.js` and `style.css` are generated: do not edit them by hand. Rebuild:
   ```
   cd dev/parts
   cat a.js main.js ink.js boot.js > ../../app/src/main/assets/www/app.js
   cat base.css ink.css end.css > ../../app/src/main/assets/www/style.css
   node --check ../../app/src/main/assets/www/app.js
   ```
-- Pont Android : `app/src/main/java/com/matthieu/cours/MainActivity.java`.
+- Android bridge: `app/src/main/java/com/matthieu/cours/MainActivity.java`.
+- The UI is in French.
 
-## Version et compilation
+## Versioning and building
 
-- Dans `app/build.gradle` : `versionCode` doit TOUJOURS augmenter de 1 à chaque APK (sinon la mise à jour ne s'installe pas). `versionName` = version affichée, choisie par l'utilisateur (actuellement `1.0`).
-- Ne jamais changer `applicationId` (`com.matthieu.cours`) ni la clé de signature : sinon l'appli ne se met plus à jour et l'utilisateur perd ses notes.
-- Compiler : `gradle assembleRelease` (Gradle 8, SDK 35) → `app/build/outputs/apk/release/app-release.apk`, à renommer `Numa.apk`.
-- Empreinte SHA-256 du certificat attendue : `294c0be77b877b494b257d588e6730fa711f0d2ef8923be9f13f1aa912e0b9ca` (vérifier avec `apksigner verify --print-certs`).
+- In `app/build.gradle`, `versionCode` must ALWAYS go up by 1 for every APK, otherwise the update will not install. `versionName` is the displayed version, chosen by the user (currently `1.0`).
+- Never change `applicationId` (`com.matthieu.cours`) or the signing key: the app would stop updating and the user would lose their notes.
+- Build: `gradle assembleRelease` (Gradle 8, SDK 35) → `app/build/outputs/apk/release/app-release.apk`, rename it `Numa.apk`.
+- Expected certificate SHA-256: `294c0be77b877b494b257d588e6730fa711f0d2ef8923be9f13f1aa912e0b9ca` (check with `apksigner verify --print-certs`).
 
-## Publier une version (Release)
+## Publishing a Release
 
-Tag `v` + versionName, joindre l'APK :
+Tag `v` + versionName, attach the APK (users download `Numa.apk` from the Releases page):
 ```
 gh release create v1.0 Numa.apk --title "Numa 1.0" --notes "..."
 ```
+Without `gh`: github.com/Mnfinity/Numa → Releases → "Draft a new release" → tag `v1.0` (create on publish) → title → drag `Numa.apk` → Publish. The user is signed in to GitHub in Chrome on his tablet and his PC.
+A new release tag must always be higher than the previous one.
 
-## À savoir
+## How it was done the first time (2026-12-04) — read this if you are a cloud agent
 
-- Appli = WebView (assets servis via https://appassets.androidplatform.net), données en IndexedDB sur la tablette.
-- Tablette de l'utilisateur : Lenovo Tab K11 (Helio G88) — rester léger.
-- IA : Gemini (clé 1 = photos → note, clé 2 = assistant), repli sur Pollinations sans clé (1 réponse / 45 s, texte seulement, sortie limitée).
+The project was built in a cloud sandbox, then copied to the user's Windows PC and pushed from there. What worked and what did not:
+
+- **Copying files to the PC**: `device_commit_files` with `stagedPath` under `/mnt/user-data/outputs/...` → `devicePath` `D:\vibecode\Cours\...`. After rewriting a file in the outputs folder, WAIT a few seconds before committing it, then re-stage it with `device_stage_files` to check the PC really got the new version (once, a file rewritten just before the commit was sent in its old version).
+- **No GitHub access from the sandbox**: no GitHub account is linked to Claude, `gh` in the sandbox has no valid token, and the built-in browser on the PC is not signed in to GitHub. The push has to happen on the PC, which already has the user's GitHub credentials (Git Credential Manager, account `Mnfinity`).
+- **Computer use limits on the PC** (Windows, 3 monitors, main one "R27qe"): terminals (Git Bash, cmd, PowerShell) and File Explorer are click-only — no typing, so no shell commands and no moving/renaming folders. Do not try to get around this (e.g. the Wish/Tcl console or Git GUI custom "Tools" commands).
+- **What worked: Git GUI** (full access):
+  1. `computer_resolve_access` + `computer_request_access` for **"Git GUI"** AND **"wish.exe"** (the window belongs to `C:\Program Files\Git\ucrt64\bin\wish.exe`). Do NOT open the app named "Wish": that starts a bare Tcl console.
+  2. `computer_open_application("Git GUI")`, then click its window to bring it forward (the desktop or the Nvidia overlay can be in front: call `open_application` again).
+  3. First time: "Create New Repository" → Directory `D:/vibecode/Cours` → Create. Later: "Open Existing Repository".
+  4. "Stage Changed" → confirm staging the untracked files → an "Index Error" dialog lists LF→CRLF warnings: harmless, click **Continue**.
+  5. Check the staged list: no `cours.keystore`, no `.apk`.
+  6. Commit message → **Commit**.
+  7. First time only: Branch → Rename → `master` to `main`; Remote → Add → name `origin`, location `https://github.com/Mnfinity/Numa.git`, "Do Nothing Else Now" → Add.
+  8. **Ctrl+P** (Push) → source `main`, remote `origin` → Push → green "Success".
+  9. Verify from the sandbox: `git clone --depth 1 https://github.com/Mnfinity/Numa.git` (public repo), check `git log`, and that no keystore/APK/API key is in it.
+  10. Call `computer_release_lock` when done.
+- **Releases** cannot be created with Git GUI: ask the user to run the `gh release create` line in Git Bash in the project folder, or to create it on the website (see above).
+
+## Good to know
+
+- The app is a WebView (assets served from https://appassets.androidplatform.net); data is stored in IndexedDB on the tablet.
+- User's tablet: Lenovo Tab K11 (Helio G88) — keep things light.
+- AI: Gemini (key 1 = photo → note, key 2 = assistant), falls back to keyless Pollinations (1 reply / 45 s, text only, limited output).
