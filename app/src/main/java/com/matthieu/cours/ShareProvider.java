@@ -16,8 +16,10 @@ public class ShareProvider extends ContentProvider {
     private File fileFor(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
         if (name == null || name.contains("/") || name.contains("..")) throw new FileNotFoundException();
-        boolean cam = uri.getPathSegments().size() == 2 && "cam".equals(uri.getPathSegments().get(0));
-        File f = new File(new File(getContext().getCacheDir(), cam ? "camera" : "share"), name);
+        boolean sub = uri.getPathSegments().size() == 2;
+        String first = sub ? uri.getPathSegments().get(0) : "";
+        String dir = "cam".equals(first) ? "camera" : "upd".equals(first) ? "update" : "share";
+        File f = new File(new File(getContext().getCacheDir(), dir), name);
         if (!f.exists()) throw new FileNotFoundException();
         return f;
     }

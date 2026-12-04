@@ -399,6 +399,12 @@ input[type=range]{width:100%;accent-color:#e8e8e8;height:30px}
 .kguide{background:rgba(96,165,250,.08);border:1px solid rgba(96,165,250,.25);border-radius:4px;padding:10px 12px;margin:4px 4px 14px;font-size:13.5px;line-height:1.5;color:rgba(255,255,255,.8)}.kguide b:first-child{display:flex;align-items:center;gap:6px;margin-bottom:4px}.kguide ol{margin:0;padding-left:18px}.kguide li{margin:3px 0}
 .ai-m.wait .ai-st{display:block;margin-top:6px;font-size:12px;color:var(--mu)}
 .keys .ktest{margin:4px 4px 0;display:flex;align-items:center;gap:6px}.kres{margin:8px 4px 10px;font-size:13px;line-height:1.6;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:4px;padding:8px 10px}.kres .ok{color:#4ade80}.kres .ko{color:#f87171}
+.dlg.upd h3{display:flex;align-items:center;gap:8px}
+.upd-sub{margin:0 6px 10px;color:var(--mu);font-size:14px}
+.upd-notes{margin:0 6px 10px;padding:10px 12px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:4px;font-size:13.5px;line-height:1.5;max-height:220px;overflow:auto;-webkit-user-select:text;user-select:text}
+.upd-bar{margin:6px 6px 4px;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.upd-bar>div{height:100%;width:0;background:var(--blue);transition:width .2s}
+.upd-st{margin:6px 6px 0;font-size:13.5px;color:var(--tx)}
 /* ---------- Éditeur ---------- */
 .ed{position:absolute;inset:0;background:#131416}
 .ed.pdfdark{background:var(--bg)}

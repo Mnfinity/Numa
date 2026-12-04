@@ -29,6 +29,8 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import org.json.JSONArray;
 import android.content.Intent;
+import android.provider.Settings;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
@@ -286,6 +288,29 @@ public class MainActivity extends Activity {
         sendSpell(id, arr);
     }
 
+    private boolean pendingInstall = false;
+    private void startInstall() {
+        File f = new File(new File(getCacheDir(), "update"), "Numa-update.apk");
+        if (!f.exists()) { toast("Mise à jour introuvable, recommence"); return; }
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            pendingInstall = true;
+            toast("Autorise Numa à installer des applis, puis reviens");
+            try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { pendingInstall = false; toast("Impossible d'ouvrir les réglages"); }
+            return;
+        }
+        pendingInstall = false;
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(Uri.parse("content://com.matthieu.cours.files/upd/Numa-update.apk"), "application/vnd.android.package-archive");
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(i); } catch (Exception e) { toast("Installation impossible : " + e.getMessage()); }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingInstall && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) startInstall();
+    }
+
     @Override
     protected void onDestroy() { if (spell != null) spell.close(); super.onDestroy(); }
 
@@ -297,6 +322,46 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public int sdkInt() { return Build.VERSION.SDK_INT; }
+
+        @JavascriptInterface
+        public String appVersion() {
+            try { PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0); return pi.versionName; } catch (Exception e) { return ""; }
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate(String url) {
+            new Thread(() -> {
+                boolean ok = false; String msg = "";
+                try {
+                    File dir = new File(getCacheDir(), "update"); dir.mkdirs();
+                    File[] old = dir.listFiles(); if (old != null) for (File f : old) f.delete();
+                    File out = new File(dir, "Numa-update.apk");
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setInstanceFollowRedirects(true); c.setConnectTimeout(20000); c.setReadTimeout(60000);
+                    c.setRequestProperty("Accept", "application/octet-stream");
+                    int code = c.getResponseCode();
+                    if (code >= 300 && code < 400) { String loc = c.getHeaderField("Location"); c.disconnect(); c = (HttpURLConnection) new URL(loc).openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(60000); code = c.getResponseCode(); }
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    long total = c.getContentLengthLong(), done = 0; int last = -1;
+                    try (InputStream in = c.getInputStream(); FileOutputStream fo = new FileOutputStream(out)) {
+                        byte[] buf = new byte[65536]; int n;
+                        while ((n = in.read(buf)) > 0) {
+                            fo.write(buf, 0, n); done += n;
+                            int pct = total > 0 ? (int) (done * 100 / total) : -1;
+                            if (pct != last) { last = pct; final int fp = pct; web.post(() -> web.evaluateJavascript("window.onUpd&&window.onUpd(" + fp + ")", null)); }
+                        }
+                    }
+                    c.disconnect();
+                    if (out.length() < 100000) throw new Exception("fichier incomplet");
+                    ok = true;
+                } catch (Exception e) { msg = String.valueOf(e.getMessage()); }
+                final boolean fok = ok; final String fm = msg;
+                web.post(() -> web.evaluateJavascript("window.onUpdDone&&window.onUpdDone(" + fok + "," + JSONObject.quote(fm) + ")", null));
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void installUpdate() { runOnUiThread(MainActivity.this::startInstall); }
 
         @JavascriptInterface
         public void http(int id, String method, String url, String headersJson, String body) {

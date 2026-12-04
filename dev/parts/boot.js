@@ -37,4 +37,5 @@ window.addEventListener('resize', () => { if (narrow() && S.side && $('#ws') && 
   renderLib();
   buildIndex().then(() => { if (S.query) renderRows(); });
   setTimeout(autoBackupCheck, 6000);
+  setTimeout(() => checkUpdate(false), 4000);
 })();

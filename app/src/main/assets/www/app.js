@@ -259,6 +259,7 @@ function settingsMenu() {
     {icon: 'download', label: 'Sauvegarder tous mes cours', fn: () => exportBackup(false)},
     {icon: 'clock', label: `Sauvegarde auto chaque semaine${LS.get('lastAutoBackup', 0) ? ' (dernière : ' + fmtDate(LS.get('lastAutoBackup')) + ')' : ''}`, toggle: LS.get('autoBackup', true), fn: v => LS.set('autoBackup', v)},
     {icon: 'upload', label: 'Restaurer une sauvegarde', fn: importBackup},
+    {icon: 'download', label: `Mises à jour (version ${appVer() || '?'})`, fn: () => checkUpdate(true)},
     {icon: 'settings', label: 'Espace utilisé', fn: async () => { const e = await navigator.storage?.estimate?.(); toast(e ? `${fmtSize(e.usage || 0)} utilisés` : 'Indisponible'); }},
   ]);
 }
@@ -1747,6 +1748,50 @@ function httpReq(method, url, headers, body, timeout = 240000) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeout);
   return fetch(url, {method, headers, body: body || undefined, signal: ac.signal}).then(async r => ({status: r.status, text: await r.text()})).catch(e => ({status: 0, text: String(e.message || e)})).finally(() => clearTimeout(t));
 }
+/* ================= mises à jour (GitHub Releases) ================= */
+const UPD_API = 'https://api.github.com/repos/Mnfinity/Numa/releases/latest';
+const appVer = () => { try { return window.Android?.appVersion?.() || ''; } catch { return ''; } };
+const verNum = v => String(v || '').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+const newer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+let UPD_BUSY = false;
+async function checkUpdate(manual) {
+  const cur = appVer();
+  if (!cur || !window.Android?.downloadUpdate) { if (manual) toast('Mises à jour disponibles seulement dans l\'appli Android'); return; }
+  if (!manual && Date.now() - LS.get('updCheck', 0) < 6 * 3600e3) return;
+  if (UPD_BUSY) return;
+  if (manual) toast('Recherche de mise à jour…');
+  const r = await httpReq('GET', UPD_API, {'Accept': 'application/vnd.github+json', 'User-Agent': 'Numa'}, '', 20000);
+  if (r.status !== 200) { if (manual) toast(r.status === 0 ? 'Pas de connexion' : 'Impossible de vérifier (' + r.status + ')'); return; }
+  LS.set('updCheck', Date.now());
+  let j; try { j = JSON.parse(r.text); } catch { return; }
+  const tag = j.tag_name, apk = (j.assets || []).find(a => /\.apk$/i.test(a.name));
+  if (!tag || !apk || !newer(tag, cur)) { if (manual) toast(`Numa est à jour (version ${cur})`); return; }
+  if (!manual && LS.get('updSkip', '') === tag) return;
+  updateDialog(tag.replace(/^v/i, ''), cur, j.body || '', apk.browser_download_url, tag);
+}
+function updateDialog(ver, cur, notes, url, tag) {
+  const el = h(`<div class="dlg upd"><h3>${ic('download')} Numa ${esc(ver)} est disponible</h3>
+    <p class="upd-sub">Tu as la version ${esc(cur)}. Tes notes ne bougent pas pendant la mise à jour.</p>
+    ${notes.trim() ? `<div class="upd-notes">${esc(notes.trim().slice(0, 1200)).replace(/\n/g, '<br>')}</div>` : ''}
+    <div class="upd-bar" hidden><div></div></div><p class="upd-st" hidden></p>
+    <div class="row2"><button class="btn ghost" data-a="later">Plus tard</button><button class="btn pri" data-a="go">Mettre à jour</button></div></div>`);
+  const st = el.querySelector('.upd-st'), bar = el.querySelector('.upd-bar'), go = el.querySelector('[data-a=go]');
+  el.querySelector('[data-a=later]').onclick = () => { LS.set('updSkip', tag); Modal.close(); };
+  go.onclick = () => {
+    if (UPD_BUSY) return; UPD_BUSY = true; go.disabled = true;
+    bar.hidden = false; st.hidden = false; st.textContent = 'Téléchargement…';
+    window.onUpd = p => { bar.firstElementChild.style.width = (p < 0 ? 50 : p) + '%'; st.textContent = p < 0 ? 'Téléchargement…' : `Téléchargement… ${p} %`; };
+    window.onUpdDone = (ok, msg) => {
+      UPD_BUSY = false;
+      if (!ok) { st.textContent = 'Échec du téléchargement : ' + msg; go.disabled = false; go.textContent = 'Réessayer'; return; }
+      st.innerHTML = 'Téléchargé ✓ Android va te demander de confirmer l\'installation.<br><small>La première fois, autorise Numa à installer des applis, puis reviens.</small>';
+      go.disabled = false; go.textContent = 'Installer'; go.onclick = () => Android.installUpdate();
+      Android.installUpdate();
+    };
+    Android.downloadUpdate(url);
+  };
+  Modal.open(el);
+}
 function gemKeys(pref) {
   const k1 = LS.get('geminiKey', ''), k2 = LS.get('geminiKey2', '');
   return [...new Set((pref === 2 ? [k2, k1] : [k1, k2]).filter(Boolean))];
@@ -2996,4 +3041,5 @@ window.addEventListener('resize', () => { if (narrow() && S.side && $('#ws') && 
   renderLib();
   buildIndex().then(() => { if (S.query) renderRows(); });
   setTimeout(autoBackupCheck, 6000);
+  setTimeout(() => checkUpdate(false), 4000);
 })();
