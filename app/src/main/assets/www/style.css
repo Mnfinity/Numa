@@ -413,6 +413,12 @@ input[type=range]{width:100%;accent-color:#e8e8e8;height:30px}
 .clog-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}.clog-h small{margin-left:auto;color:var(--mu2);font-size:12px}
 .clog-tag{font-size:11px;font-weight:650;padding:2px 7px;border-radius:3px;background:rgba(255,255,255,.1);color:var(--mu)}.clog-tag.new{background:rgba(35,131,226,.25);color:#8ec5ff}
 .clog-body{font-size:14px;line-height:1.55;color:var(--tx);-webkit-user-select:text;user-select:text}.clog-body ul{margin:4px 0;padding-left:20px}.clog-body code{background:rgba(255,255,255,.08);padding:1px 4px;border-radius:3px;font-size:.9em}
+html[lang=en] .nb-title:empty::before{content:'Untitled'}
+html[lang=en] .nb-body p.ph::before{content:'Write something, or type “/” for commands…'}
+html[lang=en] .nb-body h1.ph::before{content:'Heading 1'}
+html[lang=en] .nb-body h2.ph::before{content:'Heading 2'}
+html[lang=en] .nb-body h3.ph::before{content:'Heading 3'}
+html[lang=en] .nb-body blockquote.ph::before{content:'Empty quote'}
 /* ---------- Éditeur ---------- */
 .ed{position:absolute;inset:0;background:#131416}
 .ed.pdfdark{background:var(--bg)}

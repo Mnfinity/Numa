@@ -41,7 +41,7 @@ Rebuild `app.js` and `style.css` after editing `dev/parts`:
 
 ```
 cd dev/parts
-cat a.js main.js ink.js boot.js > ../../app/src/main/assets/www/app.js
+cat a.js i18n.js main.js ink.js boot.js > ../../app/src/main/assets/www/app.js
 cat base.css ink.css end.css > ../../app/src/main/assets/www/style.css
 ```
 

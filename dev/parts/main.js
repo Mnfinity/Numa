@@ -180,6 +180,7 @@ function settingsMenu() {
     {icon: 'download', label: 'Sauvegarder tous mes cours', fn: () => exportBackup(false)},
     {icon: 'clock', label: `Sauvegarde auto chaque semaine${LS.get('lastAutoBackup', 0) ? ' (dernière : ' + fmtDate(LS.get('lastAutoBackup')) + ')' : ''}`, toggle: LS.get('autoBackup', true), fn: v => LS.set('autoBackup', v)},
     {icon: 'upload', label: 'Restaurer une sauvegarde', fn: importBackup},
+    {icon: 'type', label: `Langue : ${t(LS.get('lang', 'auto') === 'auto' ? 'Automatique' : LANGS.find(l => l[0] === LS.get('lang'))[1])}`, fn: langDialog},
     {icon: 'download', label: `Mises à jour (version ${appVer() || '?'})`, fn: () => checkUpdate(true)},
     {icon: 'settings', label: 'Espace utilisé', fn: async () => { const e = await navigator.storage?.estimate?.(); toast(e ? `${fmtSize(e.usage || 0)} utilisés` : 'Indisponible'); }},
   ]);
@@ -228,13 +229,13 @@ function movePicker(it) {
 /* ================= création / suppression ================= */
 async function newPage(parent) {
   if (R) await rflush();
-  const it = {id: uid(), parentId: parent, type: 'page', name: 'Sans titre', created: Date.now(), updated: Date.now()};
+  const it = {id: uid(), parentId: parent, type: 'page', name: t('Sans titre'), created: Date.now(), updated: Date.now()};
   await DB.put('docs', {html: '<p><br></p>', draws: {}, blobs: []}, it.id); await saveItem(it);
   if (parent !== ROOT) S.open.add(parent);
   await openDoc(it, true);
 }
 async function newInk(parent) {
-  const it = {id: uid(), parentId: parent, type: 'note', name: `Note manuscrite du ${new Date().toLocaleDateString('fr-FR')}`, created: Date.now(), updated: Date.now()};
+  const it = {id: uid(), parentId: parent, type: 'note', name: t(`Note manuscrite du ${new Date().toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR')}`), created: Date.now(), updated: Date.now()};
   await DB.put('docs', {paper: LS.get('paper', 'light'), pages: [newNotePage(LS.get('tpl', 'seyes'))]}, it.id); await saveItem(it);
   await openDoc(it);
 }
@@ -283,7 +284,7 @@ async function dupItem(it) {
   const copyBlob = async id => { const b = await DB.get('blobs', id); const nid = uid(); if (b) await DB.put('blobs', b, nid); map[id] = nid; return nid; };
   if (it.type === 'note') for (const p of d.pages) for (const im of p.imgs || []) im.blob = await copyBlob(im.blob);
   if (it.type === 'page') { d.blobs = await Promise.all((d.blobs || []).map(copyBlob)); for (const [o, n] of Object.entries(map)) d.html = d.html.split(`data-blob="${o}"`).join(`data-blob="${n}"`); }
-  const n = {...it, id: uid(), name: it.name + ' (copie)', created: Date.now(), updated: Date.now()};
+  const n = {...it, id: uid(), name: it.name + ' ' + t('(copie)'), created: Date.now(), updated: Date.now()};
   await DB.put('docs', d, n.id); await saveItem(n); refreshAll(); toast('Dupliqué');
 }
 async function delItem(it) {
@@ -714,7 +715,7 @@ async function openRich(it, focusTitle) {
   $('#main').innerHTML = ''; $('#main').appendChild(el);
   const body = el.querySelector('.nb-body'), title = el.querySelector('.nb-title');
   R = {it, doc, el, body, title, urls: new Map(), dirty: false, composing: false};
-  title.textContent = it.name === 'Sans titre' ? '' : it.name;
+  title.textContent = it.name === 'Sans titre' || it.name === t('Sans titre') ? '' : it.name;
   el.classList.toggle('paged', !!doc.paged);
   const s0 = el.querySelector('.src0'); if (doc.src0) { s0.hidden = false; s0.onclick = () => viewBlob(doc.src0); }
   body.innerHTML = doc.html || '<p><br></p>';
@@ -723,7 +724,7 @@ async function openRich(it, focusTitle) {
   body.addEventListener('compositionstart', () => R && (R.composing = true));
   body.addEventListener('compositionend', () => { if (!R) return; R.composing = false; const q = R.afterComp; R.afterComp = null; q && setTimeout(q, 0); });
   body.addEventListener('beforeinput', e => { if (e.inputType === 'historyUndo' || e.inputType === 'historyRedo') { e.preventDefault(); histGo(e.inputType === 'historyUndo' ? -1 : 1); } });
-  title.addEventListener('input', () => { if (!title.textContent) title.innerHTML = ''; R.it.name = title.textContent.trim() || 'Sans titre'; renderPath(); renderSide(); rsave(); });
+  title.addEventListener('input', () => { if (!title.textContent) title.innerHTML = ''; R.it.name = title.textContent.trim() || t('Sans titre'); renderPath(); renderSide(); rsave(); });
   title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); caretTo(body.firstElementChild || body, 0); } });
   title.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData.getData('text/plain') || '').replace(/\s+/g, ' ')); });
   body.addEventListener('input', onRichInput);
@@ -1107,7 +1108,7 @@ function closeDrawPad() {
 }
 
 /* ================= correcteur orthographique (dictionnaire intégré) ================= */
-const SP = {ok: false, ranges: new Map(), ignore: new Set(LS.get('spellIgnore', [])), auto: LS.get('autoCorrect', true), under: LS.get('spellUnder', true), t: 0};
+const SP = {ok: false, ranges: new Map(), ignore: new Set(LS.get('spellIgnore', [])), auto: LS.get('autoCorrect', LANG === 'fr'), under: LS.get('spellUnder', LANG === 'fr'), t: 0};
 let spellHL = null; try { spellHL = new Highlight(); CSS.highlights.set('spell', spellHL); } catch {}
 const DICT = {set: null, freq: new Map(), byNorm: new Map(), ready: null};
 function loadDict() {
@@ -1858,7 +1859,7 @@ async function scanSheets(parent, target) {
   if (!files.length) return;
   let it = target;
   if (!it) {
-    it = {id: uid(), parentId: parent, type: 'page', name: `Feuille du ${new Date().toLocaleDateString('fr-FR')}`, created: Date.now(), updated: Date.now()};
+    it = {id: uid(), parentId: parent, type: 'page', name: t(`Feuille du ${new Date().toLocaleDateString(LANG === 'en' ? 'en-GB' : 'fr-FR')}`), created: Date.now(), updated: Date.now()};
     await DB.put('docs', {html: '', draws: {}, blobs: [], paged: true}, it.id); await saveItem(it);
     if (parent !== ROOT) S.open.add(parent);
   }
@@ -2052,7 +2053,7 @@ function parseAIJson(txt) {
   return {message: txt, html: null};
 }
 function updAIBtn() { const b = document.querySelector('.aibtn span'); if (b) b.textContent = 'IA'; }
-function aiUserMsg(c, html) { return `TITRE DE LA NOTE : ${c.title}\n\nHTML ACTUEL DE LA NOTE :\n${html}\n\n${c.sel ? `SÉLECTION (ne modifie que cette partie) :\n${c.sel}\n\n` : ''}DEMANDE DE L'ÉLÈVE : ${c.txt}`; }
+function aiUserMsg(c, html) { return `TITRE DE LA NOTE : ${c.title}\n\nHTML ACTUEL DE LA NOTE :\n${html}\n\n${c.sel ? `SÉLECTION (ne modifie que cette partie) :\n${c.sel}\n\n` : ''}DEMANDE DE L'ÉLÈVE : ${c.txt}${AI_LANG}`; }
 async function aiAsk(history, c) {
   if (gemKeys(2).length) {
     try {
@@ -2115,10 +2116,10 @@ async function pollAsk(history, c) {
     if (!r.cut && (p.html == null || typeof p.html === 'string')) return {message: p.message, html: p.html ? unmask(p.html, keeps) : null, by};
   }
   const txt = (() => { const d = document.createElement('div'); d.innerHTML = html; return d.innerText || d.textContent || ''; })().slice(0, 9000);
-  const isEdit = /organis|r[ée][ée]cri|corrig|couleur|r[ée]sum|tableau|r[ée]pon[ds].*question|ajoute|mets |met |range|compl[èe]te|transforme|reformule|surligne|souligne|titre/i.test(c.txt);
+  const isEdit = /organi[sz]|r[ée][ée]cri|rewrite|corrig|correct|fix|couleur|colou?r|r[ée]sum|summar|tableau|table|r[ée]pon[ds].*question|answer|ajoute|add |mets |met |put |range|compl[èe]te|complete|transforme|transform|reformule|rephrase|surligne|highlight|souligne|underline|titre|heading/i.test(c.txt);
   const cls = isEdit ? {edit: true, message: 'C\'est fait.'} : parseAIJson((await pollChat(`Tu es l'assistant d'une appli de notes de cours pour un lycéen français. On te donne le texte d'une note et une demande. Réponds toujours en JSON.
 Si la demande est une question, une explication ou un conseil (pas besoin de toucher à la note), réponds {"edit": false, "message": "ta réponse complète en français"}.
-Si la demande demande de MODIFIER la note (organiser, corriger, réécrire, colorer, compléter, ajouter un résumé/tableau, répondre aux questions DANS la note…), réponds {"edit": true, "message": "une phrase courte qui dit ce que tu as fait"}.`, history, `TITRE : ${c.title}\n\nTEXTE DE LA NOTE :\n${txt}\n\n${c.sel ? 'SÉLECTION : ' + c.sel + '\n\n' : ''}DEMANDE : ${c.txt}`)).txt);
+Si la demande demande de MODIFIER la note (organiser, corriger, réécrire, colorer, compléter, ajouter un résumé/tableau, répondre aux questions DANS la note…), réponds {"edit": true, "message": "une phrase courte qui dit ce que tu as fait"}.`, history, `TITRE : ${c.title}\n\nTEXTE DE LA NOTE :\n${txt}\n\n${c.sel ? 'SÉLECTION : ' + c.sel + '\n\n' : ''}DEMANDE : ${c.txt}${AI_LANG}`)).txt);
   if (!cls.edit) return {message: cls.message || 'Je n\'ai pas compris, reformule ?', html: null, by};
   const parts = splitBlocks(html, 2000), out = []; let skipped = 0;
   for (const [i, part] of parts.entries()) {
@@ -2189,15 +2190,15 @@ async function pdfAsk(history, c) {
         const blob = await DB.get('blobs', E.it.id);
         if (blob.size > 18e6) throw new Error('PDF trop lourd pour être lu en image');
         GEM_STATUS?.('Envoi du PDF à Gemini…');
-        parts = [{inline_data: {mime_type: 'application/pdf', data: b64(await blob.arrayBuffer())}}, {text: `PDF : ${c.title}\n\nDEMANDE DE L'ÉLÈVE : ${c.txt}`}];
-      } else parts = [{text: `PDF : ${c.title}\n\nCONTENU DU PDF :\n${text.slice(0, 120000)}\n\nDEMANDE DE L'ÉLÈVE : ${c.txt}`}];
+        parts = [{inline_data: {mime_type: 'application/pdf', data: b64(await blob.arrayBuffer())}}, {text: `PDF : ${c.title}\n\nDEMANDE DE L'ÉLÈVE : ${c.txt}${AI_LANG}`}];
+      } else parts = [{text: `PDF : ${c.title}\n\nCONTENU DU PDF :\n${text.slice(0, 120000)}\n\nDEMANDE DE L'ÉLÈVE : ${c.txt}${AI_LANG}`}];
       const contents = [...history.map(m => ({role: m.role === 'ai' ? 'model' : 'user', parts: [{text: m.text}]})), {role: 'user', parts}];
       const txt = await geminiCall({systemInstruction: {parts: [{text: PDF_SYS}]}, contents, generationConfig: {temperature: 0.3, responseMimeType: 'application/json'}}, 2);
       return {...parseAIJson(txt), by: 'Gemini'};
     } catch (e) { if (scanned) throw new Error('Ce PDF est scanné (images) : ' + (e.message || e)); GEM_STATUS?.('Gemini indisponible, je passe sur l\'IA gratuite…'); await sleep(1200); }
   }
   if (scanned) throw new Error('Ce PDF est scanné (pas de texte) : il faut une clé Gemini pour le lire (Paramètres → Clés IA).');
-  const r = await pollChat(PDF_SYS + '\nSois concis : "html" fait au maximum 3000 caractères.', history, `PDF : ${c.title}\n\nCONTENU DU PDF${text.length > 9000 ? ' (début, le PDF est long)' : ''} :\n${text.slice(0, 9000)}\n\nDEMANDE DE L'ÉLÈVE : ${c.txt}`);
+  const r = await pollChat(PDF_SYS + '\nSois concis : "html" fait au maximum 3000 caractères.', history, `PDF : ${c.title}\n\nCONTENU DU PDF${text.length > 9000 ? ' (début, le PDF est long)' : ''} :\n${text.slice(0, 9000)}\n\nDEMANDE DE L'ÉLÈVE : ${c.txt}${AI_LANG}`);
   const p = parseAIJson(r.txt);
   if (r.cut && p.message === r.txt) return {message: 'La réponse était trop longue pour l\'IA gratuite, demande quelque chose de plus court (ou ajoute une clé Gemini).', html: null, by: 'IA gratuite'};
   return {...p, by: 'IA gratuite'};
@@ -2236,7 +2237,7 @@ function openPdfAI() {
       wait.remove();
       const d = add('ai', esc(res.message || 'C\'est fait.').replace(/\n/g, '<br>'));
       if (res.html && typeof res.html === 'string' && res.html.trim()) {
-        const kind = /fiche/i.test(txt) ? 'Fiche' : /r[ée]sum/i.test(txt) ? 'Résumé' : /question/i.test(txt) ? 'Questions' : /tableau/i.test(txt) ? 'Tableau' : 'Notes';
+        const kind = t(/fiche|sheet/i.test(txt) ? 'Fiche' : /r[ée]sum|summar/i.test(txt) ? 'Résumé' : /question/i.test(txt) ? 'Questions' : /tableau|table/i.test(txt) ? 'Tableau' : 'Notes');
         const it = await noteFromAI(res.html, `${kind} – ${pdfName}`);
         const b = h(`<button class="ai-undo">${ic('file-text')}Ouvrir « ${esc(it.name)} »</button>`); b.onclick = () => openDoc(it); d.appendChild(b);
         toast('Note créée à côté du PDF ✓');
@@ -2247,7 +2248,7 @@ function openPdfAI() {
   };
   el.addEventListener('click', e => {
     const x = e.target.closest('[data-x]')?.dataset.x; if (x === 'close') closeAI(); if (x === 'send') send();
-    const c = e.target.closest('[data-c]')?.dataset.c; if (c) send(c);
+    const c = e.target.closest('[data-c]')?.dataset.c; if (c) send(t(c));
   });
   setTimeout(() => ta.focus(), 50);
 }
@@ -2292,7 +2293,7 @@ function openAI() {
   };
   el.addEventListener('click', e => {
     const x = e.target.closest('[data-x]')?.dataset.x; if (x === 'close') closeAI(); if (x === 'send') send();
-    const c = e.target.closest('[data-c]')?.dataset.c; if (c) send(c);
+    const c = e.target.closest('[data-c]')?.dataset.c; if (c) send(t(c));
   });
   setTimeout(() => ta.focus(), 50);
 }
