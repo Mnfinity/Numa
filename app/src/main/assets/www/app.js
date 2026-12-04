@@ -1968,10 +1968,10 @@ async function changelogDialog() {
       return `<div class="clog-item"><div class="clog-h"><b>${esc(r.name || 'Numa ' + v)}</b>${inst ? '<span class="clog-tag">installée</span>' : cur && newer(v, cur) ? '<span class="clog-tag new">nouvelle</span>' : ''}<small>${r.date ? fmtDate(Date.parse(r.date)) : ''}</small></div><div class="clog-body">${r.body ? mdLite(r.body) : '<i>Pas de notes.</i>'}</div></div>`;
     }).join('');
   };
-  const cached = LS.get('changelog', null); if (cached) show(cached);
+  const cached = LS.get('changelog', null); if (cached) show(cached.slice().sort((a, b) => newer(a.tag, b.tag) ? -1 : newer(b.tag, a.tag) ? 1 : 0));
   const r = await httpReq('GET', 'https://api.github.com/repos/Mnfinity/Numa/releases?per_page=30', {'Accept': 'application/vnd.github+json', 'User-Agent': 'Numa'}, '', 20000);
   if (r.status === 200) {
-    try { const rels = JSON.parse(r.text).filter(x => !x.draft).map(x => ({tag: x.tag_name, name: x.name, date: x.published_at, body: x.body || ''})); LS.set('changelog', rels); show(rels); } catch {}
+    try { const rels = JSON.parse(r.text).filter(x => !x.draft).map(x => ({tag: x.tag_name, name: x.name, date: x.published_at, body: x.body || ''})).sort((a, b) => newer(a.tag, b.tag) ? -1 : newer(b.tag, a.tag) ? 1 : 0); LS.set('changelog', rels); show(rels); } catch {}
   } else if (!cached) list.innerHTML = `<div class="clog-load">${r.status === 0 ? 'Pas de connexion' : 'Impossible de charger (' + r.status + ')'}.</div>`;
 }
 function updateDialog(ver, cur, notes, url, tag) {
