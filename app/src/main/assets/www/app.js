@@ -163,6 +163,10 @@ const EN = {
   'Feuilles de cours → note': 'Handouts → note', 'Prendre les pages en photo': 'Take photos of the pages', 'Choisir des photos dans la galerie': 'Pick photos from the gallery',
   '§ page§ prise§ ✓': '§ page§ taken ✓', 'Chaque photo deviendra une page de la note.': 'Each photo will become a page of the note.', 'Page suivante': 'Next page',
   'Convertir': 'Convert', 'Feuille du §': 'Handout of §', 'Conversion page §/§… § s': 'Converting page §/§… § s', 'Page § : §': 'Page §: §',
+  'Conversion : §/§ page§… § s': 'Converting: §/§ page§… § s', 'Réseau coupé, nouvel essai… Conversion : §/§ page§… § s': 'Network lost, retrying… Converting: §/§ page§… § s',
+  '§ page§ non convertie§': '§ page§ not converted', 'Les photos ratées sont gardées dans la note. Tu peux réessayer maintenant ou plus tard (menu ⋯ de la note → Réessayer la conversion).': 'The failed photos are kept in the note. You can retry now or later (note ⋯ menu → Retry conversion).',
+  'Réessayer la conversion': 'Retry conversion', 'Reconversion…': 'Converting again…', '§ page§ reconvertie§ ✓': '§ page§ converted ✓', '§/§ page§ reconvertie§': '§/§ page§ converted', 'Aucune page ratée à reconvertir': 'No failed page to convert',
+  'IA précise (photos et chat, plus lente)': 'Precise AI (photos and chat, slower)', 'Plus petit': 'Smaller', 'Plus grand': 'Bigger', 'Réseau capricieux, nouvel essai…': 'Unstable network, retrying…',
   'Conversion impossible': 'Conversion failed', '§ page§ convertie§ ✓': '§ page§ converted ✓', 'Aucune page convertie': 'No page converted',
   'Clés IA': 'AI keys', 'Mini guide': 'Quick guide', 'Chaque clé Gemini est': 'Each Gemini key is', 'gratuite': 'free',
   'mais a une limite par jour. Avec 2 clés, les photos et l\'assistant ont chacun leur propre limite.': 'but has a daily limit. With 2 keys, photos and the assistant each get their own limit.',
@@ -435,6 +439,7 @@ function settingsMenu() {
     {icon: 'download', label: 'Sauvegarder tous mes cours', fn: () => exportBackup(false)},
     {icon: 'clock', label: `Sauvegarde auto chaque semaine${LS.get('lastAutoBackup', 0) ? ' (dernière : ' + fmtDate(LS.get('lastAutoBackup')) + ')' : ''}`, toggle: LS.get('autoBackup', true), fn: v => LS.set('autoBackup', v)},
     {icon: 'upload', label: 'Restaurer une sauvegarde', fn: importBackup},
+    {icon: 'camera', label: 'IA précise (photos et chat, plus lente)', toggle: LS.get('scanQuality', 'fast') === 'precise', fn: v => LS.set('scanQuality', v ? 'precise' : 'fast')},
     {icon: 'type', label: `Langue : ${t(LS.get('lang', 'auto') === 'auto' ? 'Automatique' : LANGS.find(l => l[0] === LS.get('lang'))[1])}`, fn: langDialog},
     {icon: 'download', label: `Mises à jour (version ${appVer() || '?'})`, fn: () => checkUpdate(true)},
     {icon: 'settings', label: 'Espace utilisé', fn: async () => { const e = await navigator.storage?.estimate?.(); toast(e ? `${fmtSize(e.usage || 0)} utilisés` : 'Indisponible'); }},
@@ -1022,6 +1027,7 @@ async function openRich(it, focusTitle) {
     if (a === 'more') menuSheet(R.it.name, [
       {icon: 'camera', label: 'Ajouter des feuilles en photo (IA)', fn: () => scanSheets(R.it.parentId, R.it)},
       {icon: 'arrow-up-down', label: 'Organiser les pages', fn: pagesDialog},
+      R.body.querySelector('.callout[data-fail]') ? {icon: 'rotate-ccw', label: 'Réessayer la conversion', fn: () => retryFailed(R.it)} : null,
       {icon: 'file-text', label: 'Affichage en pages (comme LibreOffice)', toggle: !!R.doc.paged, fn: v => setPaged(v)},
       {icon: 'layers', label: 'Réviser en fiches', fn: () => rflush().then(() => startReview([R.it]))},
       {icon: 'send', label: 'Envoyer en PDF', fn: () => doExport(R.it, 'send')},
@@ -1154,7 +1160,7 @@ function onRichKey(e) {
   }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && ['b', 'i', 'u'].includes(e.key)) { e.preventDefault(); document.execCommand({b: 'bold', i: 'italic', u: 'underline'}[e.key]); return; }
   if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) { e.preventDefault(); histGo(e.key === 'y' || e.shiftKey ? 1 : -1); return; }
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); resizeBlock(e.key === 'ArrowUp' ? 1 : -1); return; }
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); if (FB && !getSelection().isCollapsed) FB.querySelector(`[data-f=${e.key === 'ArrowUp' ? 'bigger' : 'smaller'}]`).click(); else resizeBlock(e.key === 'ArrowUp' ? 1 : -1); return; }
   if ((e.key === 'Backspace' || e.key === 'Delete') && R.body.querySelector('figure.fsel')) { e.preventDefault(); deleteBlock(R.body.querySelector('figure.fsel')); return; }
   if (e.key === 'Backspace') {
     const b = curBlock(), s = getSelection();
@@ -1248,25 +1254,109 @@ function showFB(rect) {
       <button data-f="turn" class="fb-t">${ic('pilcrow')}</button><span class="fdiv"></span>
       <button data-f="bold">${ic('bold')}</button><button data-f="italic">${ic('italic')}</button><button data-f="underline">${ic('underline')}</button><button data-f="strikeThrough">${ic('strikethrough')}</button><button data-f="code">${ic('code')}</button><span class="fdiv"></span>
       <button data-f="link">${ic('link')}</button><button data-f="color" class="fb-c">${ic('baseline')}</button><span class="fdiv"></span>
-      <button data-f="bigger" title="Plus grand (Ctrl+↑)">${ic('arrow-up')}</button><button data-f="smaller" title="Plus petit (Ctrl+↓)">${ic('arrow-down')}</button>
+      <button data-f="smaller" title="Plus petit">${ic('arrow-down')}</button><button data-f="size" class="fb-sz" title="Taille du texte">100 %</button><button data-f="bigger" title="Plus grand">${ic('arrow-up')}</button>
     </div>`);
     document.body.appendChild(FB);
     FB.addEventListener('pointerdown', e => e.preventDefault());
     FB.addEventListener('click', e => {
-      const f = e.target.closest('[data-f]')?.dataset.f, col = e.target.closest('[data-tc],[data-bc]');
-      if (col) { document.execCommand('styleWithCSS', false, true); if (col.dataset.tc !== undefined) document.execCommand('foreColor', false, col.dataset.tc || 'rgba(255,255,255,0.81)'); else document.execCommand('hiliteColor', false, col.dataset.bc); document.execCommand('styleWithCSS', false, false); rsave(); return; }
+      const f = e.target.closest('[data-f]')?.dataset.f, col = e.target.closest('[data-tc],[data-bc]'), fs = e.target.closest('[data-fs]');
+      const st = selInfo();
+      if (col) {
+        histRecord(true);
+        if (col.dataset.tc !== undefined) { const v = normCol(col.dataset.tc); if (!v || st?.color === v) clearInline('foreColor', 'color'); else execCSS('foreColor', col.dataset.tc); }
+        else { const v = normCol(col.dataset.bc); if (!v || st?.bg === v) clearInline('hiliteColor', 'backgroundColor'); else execCSS('hiliteColor', col.dataset.bc); }
+        histRecord(true); rsave(); updFB(); return;
+      }
+      if (fs) { histRecord(true); const n = +fs.dataset.fs; setSize(st?.size === n ? FS_DEF : n); histRecord(true); rsave(); updFB(); return; }
       if (!f) return;
+      if (f === 'bigger' || f === 'smaller') { const up = f === 'bigger', cur = st ? (st.size ?? (up ? Math.max(...st.sizes) : Math.min(...st.sizes))) : FS_DEF; histRecord(true); setSize(clamp(cur + (up ? 1 : -1), 0, FS.length - 1)); histRecord(true); rsave(); updFB(); return; }
+      if (f === 'size') { togPal('fsz', () => `<div class="fpal fsz"><div class="fpl">Taille du texte</div><div>${FS.map((v, i) => `<button data-fs="${i}" style="font-size:${Math.round(10 + v * 3)}px">${Math.round(v * 100)}</button>`).join('')}</div></div>`); return; }
       histRecord(true);
-      if (f === 'bigger' || f === 'smaller') { resizeBlock(f === 'bigger' ? 1 : -1); return; }
       if (f === 'link') { const s = getSelection(); const r = s.rangeCount ? s.getRangeAt(0).cloneRange() : null; const t = s.toString().trim(); promptDlg('Adresse du lien', /^(https?:\/\/|www\.)/.test(t) ? t : 'https://', 'OK').then(u => { if (!u || !r) return; R.body.focus(); s.removeAllRanges(); s.addRange(r); document.execCommand('createLink', false, /^www\./.test(u) ? 'https://' + u : u); histRecord(true); rsave(); }); return; }
       if (f === 'code') { const s = getSelection(); const t = s.toString(); if (t) document.execCommand('insertHTML', false, `<code>${esc(t)}</code>`); }
-      else if (f === 'color') { const p = FB.querySelector('.fpal'); if (p) p.remove(); else FB.appendChild(h(`<div class="fpal"><div class="fpl">Couleur du texte</div><div>${TCOL.map(([n, c]) => `<button data-tc="${c}" title="${n}" style="color:${c || '#e8e8e8'}">A</button>`).join('')}</div><div class="fpl">Surlignage</div><div>${BCOL.map(([n, c]) => `<button data-bc="${c}" title="${n}" style="background:${c === 'transparent' ? 'transparent' : c}">A</button>`).join('')}</div></div>`)); placeFB(); return; }
+      else if (f === 'color') { togPal('fcol', () => `<div class="fpal fcol"><div class="fpl">Couleur du texte</div><div>${TCOL.map(([n, c]) => `<button data-tc="${c}" title="${n}" style="color:${c || '#e8e8e8'}">A</button>`).join('')}</div><div class="fpl">Surlignage</div><div>${BCOL.map(([n, c]) => `<button data-bc="${c}" title="${n}" style="background:${c === 'transparent' ? 'transparent' : c}">A</button>`).join('')}</div></div>`); return; }
       else if (f === 'turn') { const r = FB.getBoundingClientRect(); showBlockMenu(r, null); return; }
+      else if (FMT[f]) { const want = !(st && st[FMT[f]]); document.execCommand(f); const n = selInfo(); if (n && n[FMT[f]] !== want) document.execCommand(f); }
       else document.execCommand(f);
-      rsave(); histRecord(true);
+      rsave(); histRecord(true); updFB();
     });
   }
-  FB._rect = rect; placeFB();
+  FB._rect = rect; updFB(); placeFB();
+}
+const FS = [.7, .8, .9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.4], FS_DEF = 3;
+const FMT = {bold: 'bold', italic: 'italic', underline: 'under', strikeThrough: 'strike'};
+const normCol = c => { if (!c || c === 'transparent') return ''; const d = document.createElement('i'); d.style.color = c; return d.style.color.replace(/\s/g, ''); };
+const fsLevel = v => { const m = /^([\d.]+)em$/.exec(v || ''); if (!m) return FS_DEF; const x = +m[1]; let b = 0; FS.forEach((f, i) => { if (Math.abs(f - x) < Math.abs(FS[b] - x)) b = i; }); return b; };
+function selNodes() {
+  const s = getSelection(); if (!R || !s.rangeCount || s.isCollapsed || !R.body.contains(s.anchorNode)) return null;
+  const r = s.getRangeAt(0), ca = r.commonAncestorContainer, out = [];
+  if (ca.nodeType === 3) return ca.data.trim() ? [ca] : [];
+  const w = document.createTreeWalker(ca, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (!r.intersectsNode(n) || !n.data.trim()) continue;
+    if (n === r.endContainer && r.endOffset === 0) continue;
+    if (n === r.startContainer && r.startOffset >= n.data.length) continue;
+    out.push(n);
+  }
+  return out;
+}
+function selInfo() {
+  const ns = selNodes(); if (!ns || !ns.length) return null;
+  const v = ns.map(n => {
+    const p = n.parentElement, cs = getComputedStyle(p); let color = null, bg = null, size = null, under = false, strike = false;
+    for (let e = p; e && e !== R.body; e = e.parentElement) {
+      if (color === null && e.style?.color) color = normCol(e.style.color);
+      if (bg === null && e.style?.backgroundColor && !/transparent|rgba\(0, 0, 0, 0\)/.test(e.style.backgroundColor)) bg = normCol(e.style.backgroundColor);
+      if (size === null && /em$/.test(e.style?.fontSize || '')) size = fsLevel(e.style.fontSize);
+      const dl = getComputedStyle(e).textDecorationLine; if (/underline/.test(dl)) under = true; if (/line-through/.test(dl)) strike = true;
+    }
+    return {bold: +cs.fontWeight >= 600, italic: cs.fontStyle === 'italic', under, strike, color: color || '', bg: bg || '', size: size ?? FS_DEF};
+  });
+  const uni = k => v.every(x => x[k] === v[0][k]) ? v[0][k] : null;
+  return {bold: uni('bold') === true, italic: uni('italic') === true, under: uni('under') === true, strike: uni('strike') === true, color: uni('color'), bg: uni('bg'), size: uni('size'), sizes: v.map(x => x.size)};
+}
+function selSave() {
+  const s = getSelection(); if (!s.rangeCount) return null; const r = s.getRangeAt(0);
+  const off = (node, o) => { const pr = document.createRange(); pr.selectNodeContents(R.body); pr.setEnd(node, o); return pr.toString().length; };
+  return [off(r.startContainer, r.startOffset), off(r.endContainer, r.endOffset)];
+}
+function selLoad(v) {
+  if (!v) return; const w = document.createTreeWalker(R.body, NodeFilter.SHOW_TEXT); let n, acc = 0, a = null, b = null;
+  while ((n = w.nextNode())) { const L = n.data.length; if (!a && v[0] <= acc + L && !(v[0] === acc + L && v[0] < v[1])) a = [n, v[0] - acc]; if (!b && v[1] <= acc + L) { b = [n, v[1] - acc]; break; } acc += L; }
+  if (!a || !b) return; const r = document.createRange(); r.setStart(...a); r.setEnd(...b); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function execCSS(cmd, val) { document.execCommand('styleWithCSS', false, true); document.execCommand(cmd, false, val); document.execCommand('styleWithCSS', false, false); }
+function unwrapEmpty(el) { if (el.nodeName === 'SPAN' && !el.getAttribute('style') && !el.className) el.replaceWith(...el.childNodes); }
+function clearInline(cmd, prop) {
+  const tag = cmd === 'foreColor' ? 'rgb(1, 2, 3)' : 'rgb(1, 2, 4)';
+  const sv = selSave(); execCSS(cmd, tag);
+  R.body.querySelectorAll('[style]').forEach(e => { if (e.style[prop] === tag) { e.style[prop] = ''; e.querySelectorAll('[style]').forEach(c => { c.style[prop] = ''; if (!c.getAttribute('style')) c.removeAttribute('style'); unwrapEmpty(c); }); if (!e.getAttribute('style')) e.removeAttribute('style'); unwrapEmpty(e); } });
+  R.body.querySelectorAll('font[color="#010203"]').forEach(e => e.replaceWith(...e.childNodes));
+  R.body.querySelectorAll('[style=""]').forEach(e => e.removeAttribute('style')); R.body.normalize(); selLoad(sv);
+}
+function setSize(n) {
+  const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return; const sv = selSave();
+  execCSS('fontSize', '7');
+  R.body.querySelectorAll('font[size="7"]').forEach(f => { const sp = document.createElement('span'); sp.style.fontSize = 'xxx-large'; while (f.firstChild) sp.appendChild(f.firstChild); f.replaceWith(sp); });
+  const big = e => /xxx-large/.test(e.style.fontSize);
+  const hits = [...R.body.querySelectorAll('[style]')].filter(big);
+  hits.forEach(e => {
+    e.querySelectorAll('[style]').forEach(c => { if (c.style.fontSize) { c.style.fontSize = ''; if (!c.getAttribute('style')) c.removeAttribute('style'); unwrapEmpty(c); } });
+    e.style.fontSize = n === FS_DEF ? '' : FS[n] + 'em';
+    if (!e.getAttribute('style')) e.removeAttribute('style');
+  });
+  R.body.querySelectorAll('[style]').forEach(e => { if (/^(x-small|small|medium|large|x-large|xx-large)$/.test(e.style.fontSize)) e.style.fontSize = ''; });
+  hits.forEach(unwrapEmpty); R.body.querySelectorAll('[style=""]').forEach(e => e.removeAttribute('style')); R.body.normalize(); selLoad(sv);
+}
+function togPal(cls, html) { const p = FB.querySelector('.fpal'); const same = p?.classList.contains(cls); p?.remove(); if (!same) { FB.appendChild(h(html())); updFB(); } placeFB(); }
+function updFB() {
+  if (!FB) return; const st = selInfo();
+  for (const [f, k] of Object.entries(FMT)) FB.querySelector(`[data-f=${f}]`)?.classList.toggle('on', !!st?.[k]);
+  const sz = FB.querySelector('.fb-sz'); if (sz) sz.textContent = st && st.size !== null ? Math.round(FS[st.size] * 100) + ' %' : '— %';
+  FB.querySelector('[data-f=color]')?.classList.toggle('on', !!(st && (st.color || st.bg)));
+  FB.querySelectorAll('[data-tc]').forEach(b => b.classList.toggle('on', !!st && st.color !== null && normCol(b.dataset.tc) === st.color));
+  FB.querySelectorAll('[data-bc]').forEach(b => b.classList.toggle('on', !!st && st.bg !== null && normCol(b.dataset.bc) === st.bg));
+  FB.querySelectorAll('[data-fs]').forEach(b => b.classList.toggle('on', !!st && st.size === +b.dataset.fs));
 }
 function placeFB() {
   if (!FB) return; const r = FB._rect, w = FB.offsetWidth, hh = FB.offsetHeight;
@@ -2005,45 +2095,58 @@ function fetchReq(method, url, headers, body, timeout) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), timeout);
   return fetch(url, {method, headers, body: body || undefined, signal: ac.signal}).then(async r => ({status: r.status, text: await r.text()})).catch(e => ({status: 0, text: String(e.message || e)})).finally(() => clearTimeout(t));
 }
-async function gemPost(url, headers, body) {
-  let r = await httpReq('POST', url, headers, body, 180000);
+async function gemPost(url, headers, body, timeout = 120000) {
+  let r = await httpReq('POST', url, headers, body, timeout);
   if (r.status === 0 && /resolve host|hostname|UnknownHost|unreachable|ENETUNREACH/i.test(r.text)) {
     GEM_STATUS?.('Réseau capricieux, nouvel essai…'); await sleep(2000);
-    r = await fetchReq('POST', url, headers, body, 180000);
-    if (r.status === 0) { await sleep(3000); r = await httpReq('POST', url, headers, body, 180000); }
-    if (r.status === 0) throw Object.assign(new Error('La tablette n\'arrive pas à joindre Google (problème de réseau/DNS). Vérifie que le wifi marche (ouvre google.fr dans Chrome), désactive un éventuel « DNS privé » ou bloqueur de pub, ou essaie avec un autre wifi / le partage de connexion.'), {fatal: true});
+    r = await fetchReq('POST', url, headers, body, timeout);
+    if (r.status === 0) { await sleep(3000); r = await httpReq('POST', url, headers, body, timeout); }
+    if (r.status === 0) throw Object.assign(new Error('La tablette n\'arrive pas à joindre Google (problème de réseau/DNS). Vérifie que le wifi marche (ouvre google.fr dans Chrome), désactive un éventuel « DNS privé » ou bloqueur de pub, ou essaie avec un autre wifi / le partage de connexion.'), {net: true});
   }
   return r;
 }
-async function geminiCall(body, pref = 1) {
+const isLite = m => /lite/.test(m);
+async function geminiCall(body, pref = 1, opts = {}) {
   const keys = gemKeys(pref); if (!keys.length) throw Object.assign(new Error('Ajoute ta clé Gemini dans Paramètres → Clés IA'), {fatal: true});
+  const models = opts.models || GEM_MODELS, timeout = opts.timeout || 120000;
   let last = new Error('Gemini indisponible');
-  const payload = JSON.stringify(body);
   for (const [ki, key] of keys.entries()) {
     const kn = keys.length > 1 ? ` (clé ${(pref === 2) === (ki === 0) ? 2 : 1})` : '';
     let quota = false;
-    rounds: for (let round = 0; round < 2; round++) {
-      if (round) { GEM_STATUS?.('Gemini est surchargé, je réessaie dans quelques secondes…'); await sleep(5000); }
-      for (const [mi, m] of GEM_MODELS.entries()) {
+    rounds: for (let round = 0; round < (opts.rounds || 2); round++) {
+      if (round) { GEM_STATUS?.('Gemini est surchargé, je réessaie dans quelques secondes…'); await sleep(4000); }
+      for (const [mi, m] of models.entries()) {
         GEM_STATUS?.(mi || round ? `Essai avec ${m}${kn}…` : 'Gemini réfléchit…');
-        const r = await gemPost(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {'Content-Type': 'application/json', 'x-goog-api-key': key}, payload);
-        if (r.status === 0) { last = new Error(navigator.onLine === false ? 'Pas de connexion internet' : 'Connexion impossible : ' + r.text); continue; }
-        let j = {}; try { j = JSON.parse(r.text); } catch {}
-        if (r.status === 429) { quota = true; last = new Error('Limite Gemini atteinte' + (keys.length > 1 ? ' sur les 2 clés' : '') + ', réessaie plus tard'); if (ki < keys.length - 1) { GEM_STATUS?.('Limite atteinte, je passe sur l\'autre clé…'); break rounds; } continue; }
-        if ([500, 502, 503, 504].includes(r.status)) { last = new Error('Gemini est surchargé en ce moment (chez Google), réessaie dans quelques minutes'); continue; }
-        if (r.status === 400 || r.status === 401 || r.status === 403) { if (r.status === 400 && !/key|API_KEY|permission/i.test(r.text)) { last = new Error(j.error?.message || 'Requête refusée'); continue; } last = Object.assign(new Error('Clé Gemini' + kn + ' refusée : ' + (j.error?.message || r.status)), {fatal: true}); if (ki < keys.length - 1) break rounds; throw last; }
-        if (r.status >= 300) { last = new Error(j.error?.message || 'Erreur ' + r.status); continue; }
-        const txt = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
-        if (!txt.trim()) { last = new Error('Réponse vide'); continue; }
-        return txt;
+        let think = !isLite(m) && !body.generationConfig?.thinkingConfig;
+        for (let tt = 0; tt < 2; tt++) {
+          const b2 = think ? {...body, generationConfig: {...(body.generationConfig || {}), thinkingConfig: {thinkingLevel: 'low'}}} : body;
+          const r = await gemPost(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {'Content-Type': 'application/json', 'x-goog-api-key': key}, JSON.stringify(b2), timeout);
+          if (r.status === 0) { last = Object.assign(new Error(navigator.onLine === false ? 'Pas de connexion internet' : 'Connexion impossible : ' + r.text), {net: navigator.onLine === false}); break; }
+          let j = {}; try { j = JSON.parse(r.text); } catch {}
+          if (r.status === 400 && think && /think/i.test(r.text)) { think = false; continue; }
+          if (r.status === 429) { quota = true; last = new Error('Limite Gemini atteinte' + (keys.length > 1 ? ' sur les 2 clés' : '') + ', réessaie plus tard'); if (ki < keys.length - 1) { GEM_STATUS?.('Limite atteinte, je passe sur l\'autre clé…'); break rounds; } break; }
+          if ([500, 502, 503, 504].includes(r.status)) { last = new Error('Gemini est surchargé en ce moment (chez Google), réessaie dans quelques minutes'); break; }
+          if (r.status === 400 || r.status === 401 || r.status === 403) { if (r.status === 400 && !/key|API_KEY|permission/i.test(r.text)) { last = new Error(j.error?.message || 'Requête refusée'); break; } last = Object.assign(new Error('Clé Gemini' + kn + ' refusée : ' + (j.error?.message || r.status)), {fatal: true}); if (ki < keys.length - 1) break rounds; throw last; }
+          if (r.status >= 300) { last = new Error(j.error?.message || 'Erreur ' + r.status); break; }
+          const txt = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+          if (!txt.trim()) { last = new Error('Réponse vide'); break; }
+          return txt;
+        }
       }
     }
     if (!quota && !last.fatal) break;
   }
   throw last;
 }
-async function geminiHtml(b64) {
-  const txt = await geminiCall({contents: [{parts: [{inline_data: {mime_type: 'image/jpeg', data: b64}}, {text: GEM_PROMPT}]}], generationConfig: {temperature: 0.2}});
+const aiPrecise = () => LS.get('scanQuality', 'fast') === 'precise';
+async function gemChat(body) {
+  const o = {models: aiPrecise() ? SCAN_MODELS.precise : SCAN_MODELS.fast, timeout: 60000, rounds: 1};
+  try { return await geminiCall(body, 2, o); }
+  catch (e) { if (!e.net && !/surchargé|Connexion/.test(e.message)) throw e; GEM_STATUS?.('Réseau capricieux, nouvel essai…'); await sleep(3000); return geminiCall(body, 2, o); }
+}
+const SCAN_MODELS = {fast: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-3.8-flash'], precise: ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-flash-lite-latest']};
+async function geminiHtml(b64, pref = 1) {
+  const txt = await geminiCall({contents: [{parts: [{inline_data: {mime_type: 'image/jpeg', data: b64}}, {text: GEM_PROMPT}]}], generationConfig: {temperature: 0.2}}, pref, {models: SCAN_MODELS[LS.get('scanQuality', 'fast')] || SCAN_MODELS.fast, timeout: 75000});
   return txt.replace(/^\s*```(?:html)?\s*/i, '').replace(/```\s*$/, '');
 }
 const OK_TAGS = new Set(['H1', 'H2', 'H3', 'P', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'HR', 'B', 'I', 'U', 'S', 'SUP', 'SUB', 'BR', 'SPAN', 'DIV', 'TABLE', 'TBODY', 'THEAD', 'TR', 'TH', 'TD', 'FIGURE']);
@@ -2126,26 +2229,64 @@ async function scanSheets(parent, target) {
   if (!R || R.it.id !== it.id) await openDoc(it);
   let named = !!target;
   const bar = h(`<div class="convbar glass"><div class="spin sm"></div><span class="ct"></span></div>`); document.body.appendChild(bar);
-  let okN = 0;
-  for (let i = 0; i < files.length; i++) {
-    const t0 = Date.now(); const iv = setInterval(() => bar.querySelector('.ct').textContent = `Conversion page ${i + 1}/${files.length}… ${Math.round((Date.now() - t0) / 1000)} s`, 500);
-    let frag = null, srcId = null; const blobs = [];
-    try {
-      const {blob, canvas} = await compressPhoto(files[i]); srcId = uid(); await DB.put('blobs', blob, srcId); blobs.push(srcId);
-      const html = await geminiHtml(await blobToB64(blob));
-      const root = sanitizeGem(html); await cropFigures(root, canvas, blobs); frag = buildSheet(root, srcId); okN++;
-      if (!named) { const t = root.querySelector('h1,h2')?.textContent.trim(); if (t) { it.name = t.slice(0, 80); named = true; } }
-    } catch (e) {
-      console.error(e); toast(`Page ${i + 1} : ${e.message}`, 5000);
-      frag = srcId ? `<div class="callout c-red"><b>Conversion impossible</b> (${esc(e.message)}). La photo est ajoutée telle quelle.</div><figure class="img" contenteditable="false" data-blob="${srcId}"><img></figure>` : `<div class="callout c-red"><b>Page ${i + 1} : photo illisible</b> (${esc(e.message)}). Reprends-la en photo.</div>`;
-      if (e.fatal) { clearInterval(iv); if (frag) await appendPage(it, frag, srcId, blobs); break; }
+  try { window.Android?.keepAwake?.(true); } catch {}
+  const t0 = Date.now(), N = files.length, res = new Array(N), state = {done: 0, net: 0};
+  const tick = () => bar.querySelector('.ct').textContent = (state.net ? 'Réseau coupé, nouvel essai… ' : '') + `Conversion : ${state.done}/${N} page${N > 1 ? 's' : ''}… ${Math.round((Date.now() - t0) / 1000)} s`;
+  const iv = setInterval(tick, 500); tick();
+  const two = gemKeys(1).length > 1;
+  const one = async i => {
+    const blobs = []; let srcId = null, canvas = null;
+    try { const c = await compressPhoto(files[i]); canvas = c.canvas; srcId = uid(); await DB.put('blobs', c.blob, srcId); blobs.push(srcId); var b64 = await blobToB64(c.blob); }
+    catch (e) { return {frag: `<div class="callout c-red"><b>Page ${i + 1} : photo illisible</b> (${esc(e.message)}). Reprends-la en photo.</div>`, srcId: null, blobs, err: e}; }
+    for (let a = 0; ; a++) {
+      try {
+        const root = sanitizeGem(await geminiHtml(b64, two && i % 2 ? 2 : 1)); await cropFigures(root, canvas, blobs);
+        return {frag: buildSheet(root, srcId), srcId, blobs, title: root.querySelector('h1,h2')?.textContent.trim()};
+      } catch (e) {
+        if (e.net && a < 3) { state.net++; await sleep([3000, 8000, 15000][a]); state.net--; continue; }
+        return {frag: failFrag(srcId, e), srcId, blobs, err: e};
+      }
     }
-    clearInterval(iv);
-    if (frag !== null) await appendPage(it, frag, srcId, blobs);
-  }
-  bar.remove();
+  };
+  let next = 0, flushed = 0, stop = false;
+  const flush = async () => { while (flushed < N && res[flushed]) { const r = res[flushed]; if (!named && r.title) { it.name = r.title.slice(0, 80); named = true; } await appendPage(it, r.frag, r.srcId, r.blobs); flushed++; } };
+  let chain = Promise.resolve();
+  const worker = async () => { while (!stop && next < N) { const i = next++; res[i] = await one(i); state.done++; if (res[i].err?.fatal) stop = true; chain = chain.then(flush); await chain; } };
+  await Promise.all(Array.from({length: Math.min(3, N)}, worker));
+  await chain; clearInterval(iv); bar.remove();
+  try { window.Android?.keepAwake?.(false); } catch {}
   await saveItem(it); refreshAll(); if (R && R.it.id === it.id) renderPath();
-  toast(okN ? `${okN} page${okN > 1 ? 's' : ''} convertie${okN > 1 ? 's' : ''} ✓` : 'Aucune page convertie', 3000);
+  const okN = res.filter(r => r && !r.err).length, failed = res.map((r, i) => r && r.err && r.srcId ? i : -1).filter(i => i >= 0);
+  if (stop) toast(res.find(r => r?.err?.fatal).err.message, 6000);
+  else if (failed.length) retryDialog(it, failed.map(i => res[i].srcId), okN);
+  else toast(okN ? `${okN} page${okN > 1 ? 's' : ''} convertie${okN > 1 ? 's' : ''} ✓` : 'Aucune page convertie', 3000);
+}
+function failFrag(srcId, e) { return `<div class="callout c-red" data-fail="${srcId}"><b>Conversion impossible</b> (${esc(e.message)}). La photo est ajoutée telle quelle.</div><figure class="img" contenteditable="false" data-blob="${srcId}"><img></figure>`; }
+function retryDialog(it, ids, okN) {
+  const el = h(`<div class="dlg"><h3>${ids.length} page${ids.length > 1 ? 's' : ''} non convertie${ids.length > 1 ? 's' : ''}</h3><p class="upd-sub">Les photos ratées sont gardées dans la note. Tu peux réessayer maintenant ou plus tard (menu ⋯ de la note → Réessayer la conversion).</p>
+    <div class="row2"><button class="btn ghost" data-a="l">Plus tard</button><button class="btn pri" data-a="r">Réessayer</button></div></div>`);
+  el.querySelector('[data-a=l]').onclick = () => Modal.close();
+  el.querySelector('[data-a=r]').onclick = () => { Modal.close(); retryFailed(it); };
+  Modal.open(el);
+}
+async function retryFailed(it) {
+  if (!R || R.it.id !== it.id) await openDoc(it);
+  const figs = [...R.body.querySelectorAll('.callout[data-fail]')].map(c => ({c, id: c.dataset.fail, f: c.nextElementSibling?.matches?.(`figure[data-blob="${c.dataset.fail}"]`) ? c.nextElementSibling : null})).filter(x => x.f);
+  if (!figs.length) { toast('Aucune page ratée à reconvertir'); return; }
+  const bar = h(`<div class="convbar glass"><div class="spin sm"></div><span class="ct">Reconversion…</span></div>`); document.body.appendChild(bar);
+  try { window.Android?.keepAwake?.(true); } catch {}
+  let ok = 0; const two = gemKeys(1).length > 1;
+  await Promise.all(figs.map(async (x, k) => {
+    try {
+      const blob = await DB.get('blobs', x.id); const {canvas} = await compressPhoto(blob); const blobs = [];
+      const root = sanitizeGem(await geminiHtml(await blobToB64(blob), two && k % 2 ? 2 : 1)); await cropFigures(root, canvas, blobs);
+      const w = document.createElement('div'); w.innerHTML = buildSheet(root, x.id);
+      histRecord(true); x.f.replaceWith(...w.childNodes); x.c.remove(); R.doc.blobs.push(...blobs); ok++;
+    } catch (e) { x.c.querySelector('b') && (x.c.lastChild.textContent = ` (${e.message}). La photo est ajoutée telle quelle.`); }
+  }));
+  bar.remove(); try { window.Android?.keepAwake?.(false); } catch {}
+  normalize(); hydrate(); histRecord(true); rsave();
+  toast(ok === figs.length ? `${ok} page${ok > 1 ? 's' : ''} reconvertie${ok > 1 ? 's' : ''} ✓` : `${ok}/${figs.length} page${figs.length > 1 ? 's' : ''} reconvertie${figs.length > 1 ? 's' : ''}`, 4000);
 }
 async function appendPage(it, frag, srcId, blobs) {
   if (R && R.it.id === it.id) {
@@ -2318,7 +2459,7 @@ async function aiAsk(history, c) {
   if (gemKeys(2).length) {
     try {
       const contents = [...history.map(m => ({role: m.role === 'ai' ? 'model' : 'user', parts: [{text: m.text}]})), {role: 'user', parts: [{text: aiUserMsg(c, c.note)}]}];
-      const txt = await geminiCall({systemInstruction: {parts: [{text: AI_SYS}]}, contents, generationConfig: {temperature: 0.3, responseMimeType: 'application/json'}}, 2);
+      const txt = await gemChat({systemInstruction: {parts: [{text: AI_SYS}]}, contents, generationConfig: {temperature: 0.3, responseMimeType: 'application/json'}});
       return {...parseAIJson(txt), by: 'Gemini'};
     } catch (e) { GEM_STATUS?.('Gemini indisponible (' + (e.message || '').slice(0, 60) + '), je passe sur l\'IA gratuite…'); await sleep(1200); }
   }
@@ -2404,13 +2545,13 @@ function sanitizeNote(html) {
       if (!TAGS.has(n)) { if (/^(SCRIPT|STYLE|IFRAME|OBJECT|SVG|IMG)$/.test(n)) c.remove(); else { walk(c); c.replaceWith(...c.childNodes); } continue; }
       if (n === 'FIGURE') { continue; }
       const cls = [...c.classList].filter(x => CLS.test(x));
-      const keepA = {}; for (const a of ['href', 'start', 'colspan', 'rowspan', 'data-done', 'data-src', 'contenteditable', 'spellcheck']) if (c.hasAttribute(a)) keepA[a] = c.getAttribute(a);
-      const col = cleanColor(c.style.color), bg = cleanColor(c.style.backgroundColor);
+      const keepA = {}; for (const a of ['href', 'start', 'colspan', 'rowspan', 'data-done', 'data-src', 'data-fail', 'contenteditable', 'spellcheck']) if (c.hasAttribute(a)) keepA[a] = c.getAttribute(a);
+      const col = cleanColor(c.style.color), bg = cleanColor(c.style.backgroundColor), fsz = /^(0?\.\d+|[12](\.\d+)?)em$/.test(c.style.fontSize) ? c.style.fontSize : '';
       const pos = cls.includes('sb') ? KEEP_STYLE.sb.map(p => [p, c.style.getPropertyValue(p)]).filter(x => x[1]) : [];
       for (const a of [...c.attributes]) c.removeAttribute(a.name);
       if (cls.length) c.className = cls.join(' ');
       for (const [k, v] of Object.entries(keepA)) { if (k === 'href' && !/^(https?:|mailto:)/i.test(v)) continue; if (k === 'contenteditable' && !cls.some(x => /^(sheet|sb|pgbrk)$/.test(x))) continue; c.setAttribute(k, v); }
-      if (col) c.style.color = col; if (bg && /^(SPAN|TD|TH)$/.test(n)) c.style.backgroundColor = bg;
+      if (col) c.style.color = col; if (bg && /^(SPAN|TD|TH)$/.test(n)) c.style.backgroundColor = bg; if (fsz && n === 'SPAN') c.style.fontSize = fsz;
       for (const [p, v] of pos) c.style.setProperty(p, v);
       if (cls.includes('sheet')) c.setAttribute('contenteditable', 'false'); if (cls.includes('sb')) c.setAttribute('contenteditable', 'true'); if (cls.includes('pgbrk')) { c.setAttribute('contenteditable', 'false'); c.innerHTML = ''; continue; }
       if (n === 'DIV' && !cls.some(x => /^(callout|cols|col|sheet|sb|pgbrk)$/.test(x))) { walk(c); c.replaceWith(...c.childNodes); continue; }
@@ -2453,7 +2594,7 @@ async function pdfAsk(history, c) {
         parts = [{inline_data: {mime_type: 'application/pdf', data: b64(await blob.arrayBuffer())}}, {text: `PDF : ${c.title}\n\nDEMANDE DE L'ÉLÈVE : ${c.txt}${AI_LANG}`}];
       } else parts = [{text: `PDF : ${c.title}\n\nCONTENU DU PDF :\n${text.slice(0, 120000)}\n\nDEMANDE DE L'ÉLÈVE : ${c.txt}${AI_LANG}`}];
       const contents = [...history.map(m => ({role: m.role === 'ai' ? 'model' : 'user', parts: [{text: m.text}]})), {role: 'user', parts}];
-      const txt = await geminiCall({systemInstruction: {parts: [{text: PDF_SYS}]}, contents, generationConfig: {temperature: 0.3, responseMimeType: 'application/json'}}, 2);
+      const txt = await gemChat({systemInstruction: {parts: [{text: PDF_SYS}]}, contents, generationConfig: {temperature: 0.3, responseMimeType: 'application/json'}});
       return {...parseAIJson(txt), by: 'Gemini'};
     } catch (e) { if (scanned) throw new Error('Ce PDF est scanné (images) : ' + (e.message || e)); GEM_STATUS?.('Gemini indisponible, je passe sur l\'IA gratuite…'); await sleep(1200); }
   }

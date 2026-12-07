@@ -9,8 +9,8 @@ android {
         applicationId 'com.matthieu.cours'
         minSdk 26
         targetSdk 34
-        versionCode 25
-        versionName '1.05'
+        versionCode 26
+        versionName '1.06'
     }
     buildTypes {
         release { minifyEnabled false; signingConfig signingConfigs.cours }
